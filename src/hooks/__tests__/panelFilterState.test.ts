@@ -17,6 +17,7 @@ const UNCANONICAL_PROFILE = {
       showLackLevel: false,
       notAFilter: true,
     },
+    filteringEnabled: 'yes',
     quickPrayerSelections: ['Rigour'],
     unknownSection: {},
   },
@@ -25,6 +26,7 @@ const UNCANONICAL_PROFILE = {
     order: { arceuus: ['Ghostly_Grasp'] },
     activeCategories: ['teleport', 'invented', 'combat', 'teleport'],
     filterOptions: { showLackRunes: false, iconResizing: 1, notAFilter: true },
+    filteringEnabled: true,
   },
 };
 
@@ -36,6 +38,7 @@ describe('normalizePanelFilterSettings', () => {
       hidden: [],
       order: null,
       filterOptions: PRAYER_FILTER_DEFAULTS,
+      filteringEnabled: false,
       quickPrayerSelections: [],
     });
     expect(settings.spellbook).toEqual({
@@ -43,6 +46,7 @@ describe('normalizePanelFilterSettings', () => {
       order: {},
       activeCategories: ALL_SPELL_CATEGORIES,
       filterOptions: SPELL_FILTER_DEFAULTS,
+      filteringEnabled: false,
     });
   });
 
@@ -50,12 +54,19 @@ describe('normalizePanelFilterSettings', () => {
     const settings = normalizePanelFilterSettings(UNCANONICAL_PROFILE);
 
     expect(Object.keys(settings)).toEqual(['prayer', 'spellbook']);
-    expect(Object.keys(settings.prayer)).toEqual(['hidden', 'order', 'filterOptions', 'quickPrayerSelections']);
+    expect(Object.keys(settings.prayer)).toEqual([
+      'hidden',
+      'order',
+      'filterOptions',
+      'filteringEnabled',
+      'quickPrayerSelections',
+    ]);
     expect(settings.prayer.filterOptions).toEqual({
       ...PRAYER_FILTER_DEFAULTS,
       showLowerTiers: false,
       showLackLevel: false,
     });
+    expect(settings.prayer.filteringEnabled).toBe(false);
     expect(settings.prayer.hidden).toEqual(['Preserve']);
     expect(settings.prayer.quickPrayerSelections).toEqual(['Rigour']);
   });
@@ -64,6 +75,20 @@ describe('normalizePanelFilterSettings', () => {
     const { spellbook } = normalizePanelFilterSettings(UNCANONICAL_PROFILE);
 
     expect(spellbook.filterOptions).toEqual({ ...SPELL_FILTER_DEFAULTS, showLackRunes: false });
+    expect(spellbook.filteringEnabled).toBe(true);
+  });
+
+  it('preserves stored filteringEnabled flags and defaults missing ones to false', () => {
+    const enabled = normalizePanelFilterSettings({
+      prayer: { filteringEnabled: true },
+      spellbook: { filteringEnabled: true },
+    });
+    const missing = normalizePanelFilterSettings({ prayer: {}, spellbook: {} });
+
+    expect(enabled.prayer.filteringEnabled).toBe(true);
+    expect(enabled.spellbook.filteringEnabled).toBe(true);
+    expect(missing.prayer.filteringEnabled).toBe(false);
+    expect(missing.spellbook.filteringEnabled).toBe(false);
   });
 
   it('keeps the stored categories in click order, without unknown or repeated ones', () => {

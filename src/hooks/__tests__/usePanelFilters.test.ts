@@ -41,10 +41,43 @@ describe('usePanelFilters', () => {
     expect(result.current.prayerFilter.hidden).toEqual([]);
     expect(result.current.prayerFilter.order).toBeNull();
     expect(result.current.prayerFilter.filterOptions).toEqual(PRAYER_FILTER_DEFAULTS);
+    expect(result.current.prayerFilter.filteringEnabled).toBe(false);
+    expect(result.current.ownPrayerFiltering).toBe(false);
     expect(result.current.spellbookFilter.hidden).toEqual({});
     expect(result.current.spellbookFilter.order).toEqual({});
     expect(result.current.spellbookFilter.activeCategories).toEqual(ALL_SPELL_CATEGORIES);
     expect(result.current.spellbookFilter.filterOptions).toEqual(SPELL_FILTER_DEFAULTS);
+    expect(result.current.spellbookFilter.filteringEnabled).toBe(false);
+    expect(result.current.ownSpellFiltering).toBe(false);
+  });
+
+  it('toggles prayer and spellbook filtering and restores them on reload', () => {
+    const first = renderHook(() => usePanelFilters());
+
+    act(() => {
+      first.result.current.togglePrayerFiltering();
+      first.result.current.toggleSpellFiltering();
+    });
+
+    expect(first.result.current.prayerFilter.filteringEnabled).toBe(true);
+    expect(first.result.current.ownPrayerFiltering).toBe(true);
+    expect(first.result.current.spellbookFilter.filteringEnabled).toBe(true);
+    expect(first.result.current.ownSpellFiltering).toBe(true);
+    expect(storageMocks.saveSetting).toHaveBeenLastCalledWith(
+      'osrs-panel-filters',
+      expect.objectContaining({
+        prayer: expect.objectContaining({ filteringEnabled: true }),
+        spellbook: expect.objectContaining({ filteringEnabled: true }),
+      }),
+    );
+
+    first.unmount();
+    const reloaded = renderHook(() => usePanelFilters());
+
+    expect(reloaded.result.current.prayerFilter.filteringEnabled).toBe(true);
+    expect(reloaded.result.current.ownPrayerFiltering).toBe(true);
+    expect(reloaded.result.current.spellbookFilter.filteringEnabled).toBe(true);
+    expect(reloaded.result.current.ownSpellFiltering).toBe(true);
   });
 
   it('toggles a prayer filter option and persists updated settings', () => {
@@ -83,6 +116,7 @@ describe('usePanelFilters', () => {
           order: {},
           activeCategories: ['teleport', 'utility'],
           filterOptions: { ...SPELL_FILTER_DEFAULTS, showLackRunes: false },
+          filteringEnabled: false,
         },
       }),
     );
@@ -135,6 +169,7 @@ describe('usePanelFilters', () => {
         hidden: [],
         order: null,
         filterOptions: { ...PRAYER_FILTER_DEFAULTS, showLackLevel: false },
+        filteringEnabled: false,
         quickPrayerSelections: [],
       },
       spellbook: {
@@ -142,18 +177,26 @@ describe('usePanelFilters', () => {
         order: {},
         activeCategories: ['combat', 'teleport', 'utility'],
         filterOptions: { ...SPELL_FILTER_DEFAULTS, iconResizing: false },
+        filteringEnabled: false,
       },
     });
   });
 
   it('leaves a profile that needs no repair unwritten', () => {
     stored = {
-      prayer: { hidden: [], order: null, filterOptions: PRAYER_FILTER_DEFAULTS, quickPrayerSelections: [] },
+      prayer: {
+        hidden: [],
+        order: null,
+        filterOptions: PRAYER_FILTER_DEFAULTS,
+        filteringEnabled: false,
+        quickPrayerSelections: [],
+      },
       spellbook: {
         hidden: {},
         order: {},
         activeCategories: ALL_SPELL_CATEGORIES,
         filterOptions: SPELL_FILTER_DEFAULTS,
+        filteringEnabled: false,
       },
     };
 
@@ -314,6 +357,7 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
         hidden: [],
         order: null,
         filterOptions: PRAYER_FILTER_DEFAULTS,
+        filteringEnabled: false,
         quickPrayerSelections: [PrayerType.Piety],
       },
       // Complete, so nothing here needs repairing on load: the subject is the replay
@@ -323,6 +367,7 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
         order: {},
         activeCategories: ALL_SPELL_CATEGORIES,
         filterOptions: SPELL_FILTER_DEFAULTS,
+        filteringEnabled: false,
       },
     });
   });
@@ -332,22 +377,30 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
 
     expect(result.current.prayerFilter.order).toEqual([PrayerType.Rigour, PrayerType.Piety]);
     expect(result.current.prayerFilter.hidden).toEqual(['Rapid Restore']);
+    expect(result.current.prayerFilter.filteringEnabled).toBe(true);
     expect(result.current.spellbookFilter.hidden).toEqual({ standard: ['Wind Strike'] });
     expect(result.current.spellbookFilter.activeCategories).toEqual(['combat']);
     expect(result.current.spellbookFilter.filterOptions).toEqual({ ...SPELL_FILTER_DEFAULTS, showLackRunes: false });
+    expect(result.current.spellbookFilter.filteringEnabled).toBe(false);
   });
 
   it('plays back the arrangement a recorder reports exactly as the recorder saw it', () => {
     const recorder = renderHook(() => usePanelFilters());
     act(() => {
+      recorder.result.current.togglePrayerFiltering();
       recorder.result.current.togglePrayerFilterOption('showRapidHealing');
+      recorder.result.current.toggleSpellFiltering();
       recorder.result.current.toggleSpellHidden('ancient', 'Ice Barrage');
       recorder.result.current.toggleSpellCategory('teleport');
       recorder.result.current.toggleSpellFilterOption('iconResizing');
     });
     const reported: ReplayPanelPresentation = {
       filters: recorder.result.current.ownFilters,
-      modes: RECORDED_PANEL.modes,
+      modes: {
+        ...RECORDED_PANEL.modes,
+        prayerFiltering: recorder.result.current.ownPrayerFiltering,
+        spellFiltering: recorder.result.current.ownSpellFiltering,
+      },
     };
 
     // Capture accepts only what the replay format's strict schema accepts.
@@ -379,15 +432,20 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
     expect(result.current.quickPrayerSelections).toEqual([PrayerType.Piety]);
   });
 
-  it('ignores a reorder, which would apply the recorded slots to the saved list', () => {
+  it('ignores edits, which would apply the recorded slots or modes to the saved settings', () => {
     const { result } = renderHook(() => usePanelFilters(), { wrapper });
 
     act(() => {
       result.current.setPrayerOrder([PrayerType.Piety]);
       result.current.togglePrayerHidden('Protect from Magic');
+      result.current.togglePrayerFiltering();
+      result.current.toggleSpellFiltering();
     });
 
     expect(result.current.prayerFilter.order).toEqual([PrayerType.Rigour, PrayerType.Piety]);
+    expect(result.current.prayerFilter.filteringEnabled).toBe(true);
+    expect(result.current.ownPrayerFiltering).toBe(false);
+    expect(result.current.ownSpellFiltering).toBe(false);
     expect(storageMocks.saveSetting).not.toHaveBeenCalled();
   });
 
@@ -399,5 +457,7 @@ describe('usePanelFilters while a replay supplies the arrangement', () => {
     expect(result.current.ownFilters.prayer.order).toBeNull();
     expect(result.current.ownFilters.prayer.hidden).toEqual([]);
     expect(result.current.ownFilters.spellbook.hidden).toEqual({});
+    expect(result.current.ownPrayerFiltering).toBe(false);
+    expect(result.current.ownSpellFiltering).toBe(false);
   });
 });

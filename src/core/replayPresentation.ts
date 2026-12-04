@@ -239,9 +239,10 @@ export interface ReplayPanelPresentation {
 }
 
 /**
- * The panel's transient editing modes. Local `useState` in `GamePanel`, persisted
- * nowhere. Each one changes which icons are on screen and therefore where every
- * icon below it lands.
+ * The panel's editing, filtering, and sub-view modes. Reordering and sub-views are
+ * local `useState` in `GamePanel`; `prayerFiltering` and `spellFiltering` persist in
+ * `usePanelFilters`. Each one changes which icons are on screen and therefore where
+ * every icon below it lands.
  */
 export interface ReplayPanelModes {
   readonly prayerReordering: boolean;
@@ -290,8 +291,9 @@ export interface ReplayMobilePanelModes {
 
 /**
  * The recorder's prayer/spellbook arrangement, mirroring `PanelFilterSettings`
- * minus `quickPrayerSelections` — those feed a live engine action rather than the
- * panel's layout, and playback must never hand the viewer's engine the recorder's set.
+ * minus `filteringEnabled` (carried on `ReplayPanelModes`) and `quickPrayerSelections`
+ * — those feed a live engine action rather than the panel's layout, and playback must
+ * never hand the viewer's engine the recorder's set.
  */
 export interface ReplayPanelFilters {
   readonly prayer: {

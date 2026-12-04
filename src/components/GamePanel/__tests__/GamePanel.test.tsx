@@ -2034,3 +2034,117 @@ describe('GamePanel placement through a UI-scale change', () => {
     expect(panel.stored()).toEqual(saved);
   });
 });
+
+describe('persisted prayer and spellbook filtering', () => {
+  afterEach(() => {
+    localStorage.removeItem(PANEL_FILTER_STORAGE_KEY);
+  });
+
+  function ContextMenuActions() {
+    const { content, visible, hideContextMenu } = useContextMenu();
+    if (!visible || !content) return null;
+    return (
+      <div data-testid="context-menu-actions">
+        {content.entries.map((entry) => {
+          const label = `${entry.action}${entry.target ? ` ${entry.target}` : ''}`;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => {
+                entry.onClick?.();
+                hideContextMenu();
+              }}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
+  function renderInteractivePanel(activeTab: 'prayer' | 'spellbook') {
+    return render(
+      <TooltipProvider>
+        <ContextMenuProvider>
+          <GamePanel
+            activePrayer={null}
+            onPrayerChange={vi.fn()}
+            activeTab={activeTab}
+            onActiveTabChange={vi.fn()}
+            spellbook="arceuus"
+            prayerState={{ points: 99, maxPoints: 99, drainCounter: 0, activePrayers: [], prayerActivationTicks: {} }}
+            simulationState={stubSimulationState(makeStats())}
+          />
+          <ContextMenuActions />
+        </ContextMenuProvider>
+      </TooltipProvider>,
+    );
+  }
+
+  function openTabMenu(container: HTMLElement, tab: 'prayer' | 'spellbook') {
+    const tabEl = container.querySelector<HTMLElement>(`[data-tab="${tab}"]`);
+    expect(tabEl).not.toBeNull();
+    if (!tabEl) throw new Error(`Missing tab button for ${tab}`);
+    fireEvent.mouseDown(tabEl, { button: 2 });
+  }
+
+  it('persists prayer filtering across remounts and keeps saved filter options active', () => {
+    const first = renderInteractivePanel('prayer');
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+
+    // Right-click the Prayer tab stone and enable prayer filtering.
+    openTabMenu(first.container, 'prayer');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable prayer filtering' }));
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeDefined();
+
+    // Open Filters and turn off rapid healing prayers (Rapid Restore / Rapid Heal).
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    const rapidHealingRow = first.container.querySelector<HTMLButtonElement>(
+      '[data-filter-menu-row="showRapidHealing"]',
+    );
+    expect(rapidHealingRow).not.toBeNull();
+    if (!rapidHealingRow) throw new Error('Missing showRapidHealing filter row');
+    fireEvent.click(rapidHealingRow);
+    fireEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    expect(screen.queryByRole('button', { name: 'Rapid Heal' })).toBeNull();
+
+    // Remount to simulate a fresh session: filtering and the saved filter option remain active.
+    first.unmount();
+    const second = renderInteractivePanel('prayer');
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Rapid Heal' })).toBeNull();
+    openTabMenu(second.container, 'prayer');
+    expect(screen.getByRole('button', { name: 'Disable prayer filtering' })).toBeDefined();
+  });
+
+  it('persists spellbook filtering across remounts', () => {
+    const first = renderInteractivePanel('spellbook');
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+
+    openTabMenu(first.container, 'spellbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable spellbook filtering' }));
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeDefined();
+
+    first.unmount();
+    const second = renderInteractivePanel('spellbook');
+    expect(screen.getByRole('button', { name: 'Filters' })).toBeDefined();
+    openTabMenu(second.container, 'spellbook');
+    expect(screen.getByRole('button', { name: 'Disable spellbook filtering' })).toBeDefined();
+  });
+
+  it('does not persist prayer or spellbook reordering across remounts', () => {
+    const first = renderInteractivePanel('prayer');
+
+    openTabMenu(first.container, 'prayer');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable prayer reordering' }));
+    openTabMenu(first.container, 'prayer');
+    expect(screen.getByRole('button', { name: 'Disable prayer reordering' })).toBeDefined();
+
+    first.unmount();
+    const second = renderInteractivePanel('prayer');
+    openTabMenu(second.container, 'prayer');
+    expect(screen.getByRole('button', { name: 'Enable prayer reordering' })).toBeDefined();
+  });
+});

@@ -35,16 +35,24 @@ function readPanelFilterSettings(): { settings: PanelFilterSettings; storedJson:
  * are optional (`ReplayPanelFilters`), and the panel needs a complete record to
  * render a row per filter.
  */
-function toPrayerFilter(replayed: ReplayPanelFilters['prayer'], quickPrayerSelections: string[]): PrayerFilterSettings {
+function toPrayerFilter(
+  replayed: ReplayPanelFilters['prayer'],
+  filteringEnabled: boolean,
+  quickPrayerSelections: string[],
+): PrayerFilterSettings {
   return {
     hidden: [...replayed.hidden],
     order: replayed.order === null ? null : [...replayed.order],
     filterOptions: { ...PRAYER_FILTER_DEFAULTS, ...replayed.filterOptions },
+    filteringEnabled,
     quickPrayerSelections,
   };
 }
 
-function toSpellbookFilter(replayed: ReplayPanelFilters['spellbook']): SpellbookFilterSettings {
+function toSpellbookFilter(
+  replayed: ReplayPanelFilters['spellbook'],
+  filteringEnabled: boolean,
+): SpellbookFilterSettings {
   return {
     hidden: Object.fromEntries(Object.entries(replayed.hidden).map(([book, icons]) => [book, [...icons]])),
     order: Object.fromEntries(
@@ -52,6 +60,7 @@ function toSpellbookFilter(replayed: ReplayPanelFilters['spellbook']): Spellbook
     ),
     activeCategories: [...replayed.activeCategories],
     filterOptions: { ...SPELL_FILTER_DEFAULTS, ...replayed.filterOptions },
+    filteringEnabled,
   };
 }
 
@@ -59,10 +68,10 @@ export function usePanelFilters() {
   const [initial] = useState(readPanelFilterSettings);
   const [settings, setSettings] = useState<PanelFilterSettings>(initial.settings);
   const persistedJsonRef = useRef(initial.storedJson);
-  const replayFilters = useReplayPanelPresentation()?.filters ?? null;
+  const replayPanel = useReplayPanelPresentation();
   // Read by the setters below so they can stay identity-stable across a replay.
-  const replayFiltersRef = useRef(replayFilters);
-  replayFiltersRef.current = replayFilters;
+  const replayPanelRef = useRef(replayPanel);
+  replayPanelRef.current = replayPanel;
 
   // Compares against what storage holds rather than skipping the first run: a load
   // that had to repair a stored value must write the repair back.
@@ -80,9 +89,22 @@ export function usePanelFilters() {
         order: settings.prayer.order,
         filterOptions: settings.prayer.filterOptions,
       },
-      spellbook: settings.spellbook,
+      spellbook: {
+        hidden: settings.spellbook.hidden,
+        order: settings.spellbook.order,
+        activeCategories: settings.spellbook.activeCategories,
+        filterOptions: settings.spellbook.filterOptions,
+      },
     }),
-    [settings.prayer.hidden, settings.prayer.order, settings.prayer.filterOptions, settings.spellbook],
+    [
+      settings.prayer.hidden,
+      settings.prayer.order,
+      settings.prayer.filterOptions,
+      settings.spellbook.hidden,
+      settings.spellbook.order,
+      settings.spellbook.activeCategories,
+      settings.spellbook.filterOptions,
+    ],
   );
 
   // `ownFilters` is the VIEWER's own arrangement, deliberately NOT the override:
@@ -92,12 +114,21 @@ export function usePanelFilters() {
 
   const prayerFilter = useMemo(
     () =>
-      replayFilters ? toPrayerFilter(replayFilters.prayer, settings.prayer.quickPrayerSelections) : settings.prayer,
-    [replayFilters, settings.prayer],
+      replayPanel
+        ? toPrayerFilter(
+            replayPanel.filters.prayer,
+            replayPanel.modes.prayerFiltering,
+            settings.prayer.quickPrayerSelections,
+          )
+        : settings.prayer,
+    [replayPanel, settings.prayer],
   );
   const spellbookFilter = useMemo(
-    () => (replayFilters ? toSpellbookFilter(replayFilters.spellbook) : settings.spellbook),
-    [replayFilters, settings.spellbook],
+    () =>
+      replayPanel
+        ? toSpellbookFilter(replayPanel.filters.spellbook, replayPanel.modes.spellFiltering)
+        : settings.spellbook,
+    [replayPanel, settings.spellbook],
   );
 
   // Every setter that writes a field the replay overrides is inert while one is
@@ -105,7 +136,7 @@ export function usePanelFilters() {
   // hide there would apply the recorder's slots to the viewer's own saved list.
 
   const togglePrayerHidden = useCallback((icon: string) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => {
       const hidden = prev.prayer.hidden.includes(icon)
         ? prev.prayer.hidden.filter((h) => h !== icon)
@@ -115,18 +146,26 @@ export function usePanelFilters() {
   }, []);
 
   const setPrayerOrder = useCallback((order: string[] | null) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => ({ ...prev, prayer: { ...prev.prayer, order } }));
   }, []);
 
   const togglePrayerFilterOption = useCallback((key: keyof PrayerFilterOptions) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => ({
       ...prev,
       prayer: {
         ...prev.prayer,
         filterOptions: { ...prev.prayer.filterOptions, [key]: !prev.prayer.filterOptions[key] },
       },
+    }));
+  }, []);
+
+  const togglePrayerFiltering = useCallback(() => {
+    if (replayPanelRef.current) return;
+    setSettings((prev) => ({
+      ...prev,
+      prayer: { ...prev.prayer, filteringEnabled: !prev.prayer.filteringEnabled },
     }));
   }, []);
 
@@ -145,7 +184,7 @@ export function usePanelFilters() {
   }, []);
 
   const toggleSpellHidden = useCallback((spellbook: SpellbookType, icon: string) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => {
       const currentHidden = prev.spellbook.hidden[spellbook] ?? [];
       const hidden = currentHidden.includes(icon) ? currentHidden.filter((h) => h !== icon) : [...currentHidden, icon];
@@ -160,7 +199,7 @@ export function usePanelFilters() {
   }, []);
 
   const setSpellOrder = useCallback((spellbook: SpellbookType, order: string[] | null) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => ({
       ...prev,
       spellbook: {
@@ -171,7 +210,7 @@ export function usePanelFilters() {
   }, []);
 
   const toggleSpellCategory = useCallback((category: SpellCategory) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => {
       const current = prev.spellbook.activeCategories;
       const activeCategories = current.includes(category)
@@ -182,7 +221,7 @@ export function usePanelFilters() {
   }, []);
 
   const toggleSpellFilterOption = useCallback((key: keyof SpellFilterOptions) => {
-    if (replayFiltersRef.current) return;
+    if (replayPanelRef.current) return;
     setSettings((prev) => ({
       ...prev,
       spellbook: {
@@ -192,18 +231,30 @@ export function usePanelFilters() {
     }));
   }, []);
 
+  const toggleSpellFiltering = useCallback(() => {
+    if (replayPanelRef.current) return;
+    setSettings((prev) => ({
+      ...prev,
+      spellbook: { ...prev.spellbook, filteringEnabled: !prev.spellbook.filteringEnabled },
+    }));
+  }, []);
+
   return {
     prayerFilter,
     ownFilters,
+    ownPrayerFiltering: settings.prayer.filteringEnabled,
+    ownSpellFiltering: settings.spellbook.filteringEnabled,
     quickPrayerSelections: settings.prayer.quickPrayerSelections,
     spellbookFilter,
     togglePrayerHidden,
     setPrayerOrder,
     togglePrayerFilterOption,
+    togglePrayerFiltering,
     toggleQuickPrayerSelection,
     toggleSpellHidden,
     setSpellOrder,
     toggleSpellCategory,
     toggleSpellFilterOption,
+    toggleSpellFiltering,
   };
 }

@@ -7,6 +7,7 @@ export interface PrayerFilterSettings {
   hidden: string[];
   order: string[] | null;
   filterOptions: PrayerFilterOptions;
+  filteringEnabled: boolean;
   quickPrayerSelections: string[];
 }
 
@@ -20,6 +21,7 @@ export interface SpellbookFilterSettings {
   activeCategories: SpellCategory[];
   /** One set for every book, like {@link activeCategories}. */
   filterOptions: SpellFilterOptions;
+  filteringEnabled: boolean;
 }
 
 export interface PanelFilterSettings {
@@ -123,6 +125,7 @@ export function normalizePanelFilterSettings(raw: unknown): PanelFilterSettings 
       hidden: stringArray(prayer.hidden) ?? [],
       order: stringArray(prayer.order),
       filterOptions: normalizePrayerFilterOptions(prayer.filterOptions),
+      filteringEnabled: storedFlag(prayer, 'filteringEnabled') ?? false,
       quickPrayerSelections: stringArray(prayer.quickPrayerSelections) ?? [],
     },
     spellbook: {
@@ -130,6 +133,7 @@ export function normalizePanelFilterSettings(raw: unknown): PanelFilterSettings 
       order: normalizeOrder(spellbook.order),
       activeCategories: normalizeActiveCategories(spellbook.activeCategories),
       filterOptions: normalizeSpellFilterOptions(spellbook.filterOptions),
+      filteringEnabled: storedFlag(spellbook, 'filteringEnabled') ?? false,
     },
   };
 }
