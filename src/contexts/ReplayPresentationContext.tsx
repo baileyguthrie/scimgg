@@ -17,10 +17,9 @@ interface ReplayPresentationContextValue {
   readonly presentation: ReplayPresentationState | null;
   /**
    * Called by `GamePanel`, which owns both halves of the prayer/spellbook
-   * arrangement — the modes in local state, the filters in `usePanelFilters`. App
-   * never reads that storage itself: a second `usePanelFilters` up there would be a
-   * separate `useState` that never sees the panel's edits, and would record a stale
-   * arrangement for the whole run.
+   * arrangement — its modes and `usePanelFilters`. App never reads that storage
+   * itself: a second `usePanelFilters` up there would be a separate `useState` that
+   * never sees the panel's edits, and would record a stale arrangement for the whole run.
    */
   readonly reportPanelPresentation: (panel: ReplayPanelPresentation) => void;
   /**

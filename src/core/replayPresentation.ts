@@ -228,10 +228,10 @@ export interface ReplayPresentationVariants {
 
 /**
  * Everything `GamePanel` owns that arranges the prayer and spellbook grids. One
- * object because it is one reporting unit: the panel holds the modes in local state
- * and the arrangement in `usePanelFilters`, and a snapshot missing either half
- * reproduces neither — `filterPrayerGrid`/`filterSpellGrid` return the UNFILTERED
- * grid in reorder mode, so the recorded `filters` do nothing unless `modes` match too.
+ * object because it is one reporting unit: `GamePanel` and `usePanelFilters` together
+ * hold the modes and arrangement, and a snapshot missing either half reproduces
+ * neither — `filterPrayerGrid`/`filterSpellGrid` return the UNFILTERED grid in
+ * reorder mode, so the recorded `filters` do nothing unless `modes` match too.
  */
 export interface ReplayPanelPresentation {
   readonly filters: ReplayPanelFilters;
@@ -239,10 +239,8 @@ export interface ReplayPanelPresentation {
 }
 
 /**
- * The panel's editing, filtering, and sub-view modes. Reordering and sub-views are
- * local `useState` in `GamePanel`; `prayerFiltering` and `spellFiltering` persist in
- * `usePanelFilters`. Each one changes which icons are on screen and therefore where
- * every icon below it lands.
+ * The panel's editing, filtering, and sub-view modes. Each one changes which icons
+ * are on screen and therefore where every icon below it lands.
  */
 export interface ReplayPanelModes {
   readonly prayerReordering: boolean;
@@ -291,9 +289,9 @@ export interface ReplayMobilePanelModes {
 
 /**
  * The recorder's prayer/spellbook arrangement, mirroring `PanelFilterSettings`
- * minus `filteringEnabled` (carried on `ReplayPanelModes`) and `quickPrayerSelections`
- * — those feed a live engine action rather than the panel's layout, and playback must
- * never hand the viewer's engine the recorder's set.
+ * minus `filteringEnabled` (carried on `ReplayPanelModes`) and `quickPrayerSelections`,
+ * which feeds a live engine action rather than the panel's layout; playback must never
+ * hand the viewer's engine the recorder's set.
  */
 export interface ReplayPanelFilters {
   readonly prayer: {

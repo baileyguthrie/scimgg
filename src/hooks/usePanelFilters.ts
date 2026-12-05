@@ -112,23 +112,20 @@ export function usePanelFilters() {
   // the recorder's panel into the viewer's next recording, each replay inheriting
   // the one before it.
 
+  const replayFilters = replayPanel?.filters ?? null;
+  const replayPrayerFiltering = replayPanel?.modes.prayerFiltering ?? false;
+  const replaySpellFiltering = replayPanel?.modes.spellFiltering ?? false;
+
   const prayerFilter = useMemo(
     () =>
-      replayPanel
-        ? toPrayerFilter(
-            replayPanel.filters.prayer,
-            replayPanel.modes.prayerFiltering,
-            settings.prayer.quickPrayerSelections,
-          )
+      replayFilters
+        ? toPrayerFilter(replayFilters.prayer, replayPrayerFiltering, settings.prayer.quickPrayerSelections)
         : settings.prayer,
-    [replayPanel, settings.prayer],
+    [replayFilters, replayPrayerFiltering, settings.prayer],
   );
   const spellbookFilter = useMemo(
-    () =>
-      replayPanel
-        ? toSpellbookFilter(replayPanel.filters.spellbook, replayPanel.modes.spellFiltering)
-        : settings.spellbook,
-    [replayPanel, settings.spellbook],
+    () => (replayFilters ? toSpellbookFilter(replayFilters.spellbook, replaySpellFiltering) : settings.spellbook),
+    [replayFilters, replaySpellFiltering, settings.spellbook],
   );
 
   // Every setter that writes a field the replay overrides is inert while one is

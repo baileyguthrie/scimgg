@@ -14,7 +14,7 @@ import { EQUIPMENT_PRESETS } from '../../../data/playerPresets';
 import { COMBINATION_RUNE, RUNE } from '../../../data/spellRunes';
 import { SENSORY_CLOUDING_CONFIG } from '../../../encounters/yamaP3/contractConfig';
 import { YamaEncounter } from '../../../encounters/yamaP3/YamaEncounter';
-import { PANEL_FILTER_STORAGE_KEY } from '../../../hooks/panelFilterState';
+import { normalizePanelFilterSettings, PANEL_FILTER_STORAGE_KEY } from '../../../hooks/panelFilterState';
 import type { UIPosition } from '../../../hooks/usePersistedSettings';
 import { MOBILE, PANEL, TAB_ICONS } from '../../../resourcePack';
 import { defaultOsmFrame } from '../../../test/helpers/osmFrame';
@@ -2064,23 +2064,68 @@ describe('persisted prayer and spellbook filtering', () => {
     );
   }
 
-  function renderInteractivePanel(activeTab: 'prayer' | 'spellbook') {
+  function renderInteractivePanel(
+    activeTab: 'prayer' | 'spellbook',
+    options?: {
+      presentation?: ReplayPresentationState | null;
+      reportPanelPresentation?: (panel: ReplayPanelPresentation) => void;
+    },
+  ) {
+    const content = (
+      <GamePanel
+        activePrayer={null}
+        onPrayerChange={vi.fn()}
+        activeTab={activeTab}
+        onActiveTabChange={vi.fn()}
+        spellbook="arceuus"
+        prayerState={{ points: 99, maxPoints: 99, drainCounter: 0, activePrayers: [], prayerActivationTicks: {} }}
+        simulationState={stubSimulationState(makeStats())}
+      />
+    );
     return render(
       <TooltipProvider>
         <ContextMenuProvider>
-          <GamePanel
-            activePrayer={null}
-            onPrayerChange={vi.fn()}
-            activeTab={activeTab}
-            onActiveTabChange={vi.fn()}
-            spellbook="arceuus"
-            prayerState={{ points: 99, maxPoints: 99, drainCounter: 0, activePrayers: [], prayerActivationTicks: {} }}
-            simulationState={stubSimulationState(makeStats())}
-          />
+          {options ? (
+            <ReplayPresentationProvider
+              presentation={options.presentation ?? null}
+              reportPanelPresentation={options.reportPanelPresentation ?? vi.fn()}
+              reportMinimapZoom={() => {}}
+            >
+              {content}
+            </ReplayPresentationProvider>
+          ) : (
+            content
+          )}
           <ContextMenuActions />
         </ContextMenuProvider>
       </TooltipProvider>,
     );
+  }
+
+  function makeReplayPresentation(panelPresentation: ReplayPanelPresentation): ReplayPresentationState {
+    const position = { x: 0, y: 0, anchorX: 'right', anchorY: 'bottom' } as const;
+    return {
+      clientLayoutMode: 'modern',
+      frame: { width: 1280, height: 720 },
+      insets: { left: 0, right: 0 },
+      uiScale: 1,
+      panels: {
+        gamePanel: position,
+        minimap: { ...position, anchorY: 'top' },
+        compactOrbs: { ...position, anchorY: 'top', y: 60 },
+        infobox: null,
+        zukSetTimer: null,
+      },
+      variants: {
+        activeGamePanelTab: 'prayer',
+        compactOrbsEnabled: false,
+        compactOrbsLayout: 'vertical',
+        compactOrbsOrder: ['hitpoints', 'prayer', 'run', 'special'],
+        infoboxPinTarget: 'inventory',
+        showCoordinates: false,
+        panelPresentation,
+      },
+    };
   }
 
   function openTabMenu(container: HTMLElement, tab: 'prayer' | 'spellbook') {
@@ -2142,9 +2187,69 @@ describe('persisted prayer and spellbook filtering', () => {
     openTabMenu(first.container, 'prayer');
     expect(screen.getByRole('button', { name: 'Disable prayer reordering' })).toBeDefined();
 
+    openTabMenu(first.container, 'spellbook');
+    fireEvent.click(screen.getByRole('button', { name: 'Enable spellbook reordering' }));
+    openTabMenu(first.container, 'spellbook');
+    expect(screen.getByRole('button', { name: 'Disable spellbook reordering' })).toBeDefined();
+
     first.unmount();
     const second = renderInteractivePanel('prayer');
     openTabMenu(second.container, 'prayer');
     expect(screen.getByRole('button', { name: 'Enable prayer reordering' })).toBeDefined();
+    openTabMenu(second.container, 'spellbook');
+    expect(screen.getByRole('button', { name: 'Enable spellbook reordering' })).toBeDefined();
+  });
+
+  it('reports persisted filtering modes upward at mount for new recordings', () => {
+    localStorage.setItem(
+      PANEL_FILTER_STORAGE_KEY,
+      JSON.stringify(
+        normalizePanelFilterSettings({
+          prayer: { filteringEnabled: true },
+          spellbook: { filteringEnabled: true },
+        }),
+      ),
+    );
+    const reportPanelPresentation = vi.fn<(panel: ReplayPanelPresentation) => void>();
+
+    renderInteractivePanel('prayer', { presentation: null, reportPanelPresentation });
+
+    expect(reportPanelPresentation.mock.lastCall?.[0].modes.prayerFiltering).toBe(true);
+    expect(reportPanelPresentation.mock.lastCall?.[0].modes.spellFiltering).toBe(true);
+  });
+
+  it('overrides persisted filtering during replay without modifying stored settings', () => {
+    const storedBefore = JSON.stringify(
+      normalizePanelFilterSettings({
+        prayer: {
+          filteringEnabled: true,
+          filterOptions: { ...PRAYER_FILTER_DEFAULTS, showRapidHealing: false },
+        },
+      }),
+    );
+    localStorage.setItem(PANEL_FILTER_STORAGE_KEY, storedBefore);
+
+    const reportPanelPresentation = vi.fn<(panel: ReplayPanelPresentation) => void>();
+    const replayPresentation = makeReplayPresentation({
+      filters: {
+        prayer: { hidden: [], order: null, filterOptions: { ...PRAYER_FILTER_DEFAULTS } },
+        spellbook: { hidden: {}, order: {}, activeCategories: ['combat', 'teleport', 'utility'], filterOptions: {} },
+      },
+      modes: {
+        prayerReordering: false,
+        prayerFiltering: false,
+        spellReordering: false,
+        spellFiltering: false,
+      },
+    });
+
+    renderInteractivePanel('prayer', { presentation: replayPresentation, reportPanelPresentation });
+
+    // The replay has filtering off, so the viewer's saved filter option and Filters button are suppressed.
+    expect(screen.queryByRole('button', { name: 'Filters' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rapid Heal' })).toBeDefined();
+    // Viewer's own persisted state and upward reporting stay intact.
+    expect(localStorage.getItem(PANEL_FILTER_STORAGE_KEY)).toBe(storedBefore);
+    expect(reportPanelPresentation.mock.lastCall?.[0].modes.prayerFiltering).toBe(true);
   });
 });

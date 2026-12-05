@@ -737,9 +737,9 @@ export const GamePanel: React.FC<GamePanelProps> = ({
   const replayPanel = useReplayPanelPresentation();
   const reportPanelPresentation = useReportPanelPresentation();
   const prayerReordering = replayPanel?.modes.prayerReordering ?? ownPrayerReordering;
-  const prayerFiltering = replayPanel?.modes.prayerFiltering ?? ownPrayerFiltering;
+  const prayerFiltering = prayerFilter.filteringEnabled;
   const spellReordering = replayPanel?.modes.spellReordering ?? ownSpellReordering;
-  const spellFiltering = replayPanel?.modes.spellFiltering ?? ownSpellFiltering;
+  const spellFiltering = spellbookFilter.filteringEnabled;
   /**
    * The bodies, which differ from the modes above in what an ABSENT value falls back to.
    * A recording that does not carry them gets the DEFAULT body, not the viewer's:
